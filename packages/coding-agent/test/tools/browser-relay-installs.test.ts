@@ -13,6 +13,7 @@ import * as utils from "@oh-my-pi/pi-utils";
 import * as discovery from "../../src/tools/browser/relay/discovery";
 import { syncRelayAfterVerifiedUpdate } from "../../src/cli/update-cli";
 import { findFreeCdpPort } from "../../src/tools/browser/attach";
+import { resolveRestartCmd } from "../../src/subprocess/worker-client";
 import {
 	extensionIdForPath,
 	loadRelayExtension,
@@ -283,6 +284,17 @@ describe("Chrome native host install", () => {
 		},
 	);
 });
+
+it.skipIf(process.platform === "win32")(
+	"names the command that relaunches omp, not a per-version executable path, in the native host launcher",
+	async () => {
+		const dir = home.join("relay");
+		await writeRelayNativeHost([], { platform: "linux", home: home.path(), dir });
+		const script = await Bun.file(path.join(dir, "native-host")).text();
+		const expected = [...resolveRestartCmd(), "browser-relay", "native-host"].map(arg => `'${arg}'`).join(" ");
+		expect(script).toBe(`#!/bin/sh\nexec ${expected}\n`);
+	},
+);
 
 it.skipIf(process.platform === "win32")(
 	"invokes the verified new executable to sync and does not fail the update on a nonzero sync exit",
