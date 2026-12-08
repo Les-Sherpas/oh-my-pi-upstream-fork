@@ -84,7 +84,10 @@ interface Prediction {
 	rank: number | undefined;
 }
 
-type PredictionContext = Pick<InteractiveModeContext, "settings" | "viewSession" | "focusedAgentId" | "composer">;
+/** What a prediction reads of its host: the TUI passes its composer, an RPC host (which owns the draft) an always-empty one. */
+export type PredictionContext = Pick<InteractiveModeContext, "settings" | "viewSession" | "focusedAgentId"> & {
+	composer: Pick<InteractiveModeContext["composer"], "text">;
+};
 
 /**
  * Normalize a prediction reply to the single line the composer shows, or
