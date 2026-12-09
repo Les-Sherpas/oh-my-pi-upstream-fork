@@ -40,8 +40,10 @@ import {
 import { validateServerName } from "./config-writer";
 import { type McpHostAccess, type McpUpstreamStatus, mcpIdentity } from "./host/contract";
 import type { HostLinkReattach } from "./link";
+import { MCPSealedCredentialError } from "./errors";
 import { setGeneratedHeader } from "./host/header-policy";
 import {
+	findSealedMcpOAuthCredentialId,
 	lookupMcpOAuthCredential,
 	type MCPOAuthCredentialLookup,
 	refreshStoredManagedMcpOAuthCredential,
@@ -2678,6 +2680,10 @@ export class MCPManager implements MCPManagerApi {
 		const auth = config.auth;
 		const lookup: MCPOAuthCredentialLookup | undefined =
 			opts?.oauth !== false ? lookupMcpOAuthCredential(this.#authStorage, config) : undefined;
+		if (!lookup && opts?.oauth !== false) {
+			const sealedCredentialId = findSealedMcpOAuthCredentialId(this.#authStorage, config);
+			if (sealedCredentialId) throw new MCPSealedCredentialError(sealedCredentialId);
+		}
 		const authStorage = this.#authStorage;
 		if (lookup && authStorage) {
 			const { credentialId } = lookup;

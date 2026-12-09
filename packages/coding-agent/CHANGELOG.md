@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A login sealed for another omp build (stored by an omp signed by a different team) now reports "credential present but sealed for another omp build: log in again or use the signed build" on MCP connects, `/mcp test` and at startup, instead of a bare 401 or a missing login.
+
 ## [19.4.9] - 2026-12-08
 
 ### Breaking Changes
@@ -51,6 +55,7 @@
 - Pressing F5 (Alt+R) during an active request now aborts it and triggers an automatic retry.
 - Automatically named background jobs with single-word names now get a numeric suffix, such as `test-1`, so replies can mention them without turning ordinary words into job chips. Names such as `bun-test` are unchanged.
 - `ask` forms now appear in the transcript as the model writes them, including questions, options, and SVG images in Tern and image-capable terminals.
+
 ### Added
 
 - RPC hosts can show the composer's next-prompt offers: `get_composer_prediction` opts a host in, the `composer_prediction` frame pushes each offer (and `null` when it is retired), and `composer_prediction_shown` / `composer_prediction_accepted` keep omp's journal and metrics as in the TUI
