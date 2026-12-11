@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- RPC hosts can test MCP servers with `mcp_test` (each server `open` with its tool count, `needs_login`, or `failed`, with a reason code) and start an MCP login with `mcp_reauth` (the authorization URL, then one `mcp_reauth_result` frame), instead of reading `/mcp test` and `/mcp reauth` text.
+
 ### Fixed
 
 - A login sealed for another omp build (stored by an omp signed by a different team) now reports "credential present but sealed for another omp build: log in again or use the signed build" on MCP connects, `/mcp test` and at startup, instead of a bare 401 or a missing login.
