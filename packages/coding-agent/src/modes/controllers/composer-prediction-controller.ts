@@ -35,7 +35,7 @@ const PREDICTION_MAX_TOKENS = 4096;
 /** A prediction that has not arrived by then is no longer worth paying for or showing. */
 const PREDICTION_DEADLINE_MS = 15_000;
 /** Usage-ledger purpose, so session totals and `/stats` include prediction requests. */
-const USAGE_PURPOSE = "composer-prediction";
+export const COMPOSER_PREDICTION_USAGE_PURPOSE = "composer-prediction";
 /** One pair of double quotes or backticks around the whole reply. */
 const WRAPPING_QUOTES = /^(?:"([^"]*)"|“([^“”]*)”|`([^`]*)`)$/;
 /** A list marker some models put before each alternative despite the prompt. */
@@ -212,7 +212,7 @@ export class ComposerPredictionController {
 				}
 			} else if (entry.type === "compaction" || entry.type === "branch_summary" || entry.type === "reset_boundary") {
 				return;
-			} else if (entry.type === "model_usage" && entry.purpose === USAGE_PURPOSE) {
+			} else if (entry.type === "model_usage" && entry.purpose === COMPOSER_PREDICTION_USAGE_PURPOSE) {
 				// A missing, failed, declined or never-offered latest reply must not revive an older prediction.
 				// Records written before `offered` existed are taken at their reply.
 				if (
@@ -413,7 +413,7 @@ export class ComposerPredictionController {
 			}
 			source.session.sessionManager.appendModelUsage(
 				{
-					purpose: USAGE_PURPOSE,
+					purpose: COMPOSER_PREDICTION_USAGE_PURPOSE,
 					api: message.api,
 					provider: message.provider,
 					model: message.model,
