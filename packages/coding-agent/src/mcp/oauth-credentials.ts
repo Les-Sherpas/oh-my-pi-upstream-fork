@@ -36,38 +36,6 @@ export function hasMcpAuthorizationHeader(config: MCPServerConfig): boolean {
 	return Object.keys(config.headers ?? {}).some(header => header.toLowerCase() === "authorization");
 }
 
-/** The stored credential ids an OAuth lookup for this server tries, in order. */
-function mcpOAuthCandidateCredentialIds(
-	auth: MCPAuthConfig | undefined,
-	serverUrl: string | undefined,
-	options: { allowUrlKeyedFallback?: boolean },
-): string[] {
-	if (auth && auth.type !== "oauth") return [];
-	const urlKeyedCredentialIds = mcpOAuthCredentialIdsForServerUrl(serverUrl);
-	const ids: string[] = [];
-	if (
-		auth?.credentialId &&
-		(!auth.credentialId.startsWith("mcp_oauth:profile:") || urlKeyedCredentialIds.includes(auth.credentialId))
-	) {
-		ids.push(auth.credentialId);
-	}
-	if (options.allowUrlKeyedFallback !== false) {
-		for (const id of urlKeyedCredentialIds) if (!ids.includes(id)) ids.push(id);
-	}
-	return ids;
-}
-
-function firstStoredOAuthCredential(
-	authStorage: AuthStorage,
-	credentialIds: string[],
-): MCPOAuthCredentialLookup | undefined {
-	for (const credentialId of credentialIds) {
-		const credential = authStorage.credentials.get(credentialId);
-		if (credential?.type === "oauth") return { credentialId, credential };
-	}
-	return undefined;
-}
-
 export function lookupMcpOAuthCredentialForServer(
 	authStorage: AuthStorage | null | undefined,
 	auth: MCPAuthConfig | undefined,
@@ -75,38 +43,39 @@ export function lookupMcpOAuthCredentialForServer(
 	options: { allowUrlKeyedFallback?: boolean } = {},
 ): MCPOAuthCredentialLookup | undefined {
 	if (!authStorage) return undefined;
-	return firstStoredOAuthCredential(authStorage, mcpOAuthCandidateCredentialIds(auth, serverUrl, options));
-}
-
-function mcpOAuthCandidateCredentialIdsForConfig(config: MCPServerConfig): string[] {
-	if (config.type !== "http" && config.type !== "sse") {
-		return mcpOAuthCandidateCredentialIds(config.auth, undefined, {});
+	if (auth && auth.type !== "oauth") return undefined;
+	const urlKeyedCredentialIds = mcpOAuthCredentialIdsForServerUrl(serverUrl);
+	if (
+		auth?.credentialId &&
+		(!auth.credentialId.startsWith("mcp_oauth:profile:") || urlKeyedCredentialIds.includes(auth.credentialId))
+	) {
+		const credential = authStorage.credentials.get(auth.credentialId);
+		if (credential?.type === "oauth") {
+			return { credentialId: auth.credentialId, credential };
+		}
 	}
-	return mcpOAuthCandidateCredentialIds(config.auth, config.url, {
-		allowUrlKeyedFallback: !hasMcpAuthorizationHeader(config),
-	});
+	if (options.allowUrlKeyedFallback === false) return undefined;
+	for (const credentialId of urlKeyedCredentialIds) {
+		const credential = authStorage.credentials.get(credentialId);
+		if (credential?.type === "oauth") {
+			return { credentialId, credential };
+		}
+	}
+	return undefined;
 }
 
 export function lookupMcpOAuthCredential(
 	authStorage: AuthStorage | null | undefined,
 	config: MCPServerConfig,
 ): MCPOAuthCredentialLookup | undefined {
-	if (!authStorage) return undefined;
-	return firstStoredOAuthCredential(authStorage, mcpOAuthCandidateCredentialIdsForConfig(config));
-}
-
-/**
- * The id of a stored login for `config`'s server that exists but is sealed for
- * another omp build (see `CredentialsApi.sealedProviders`), so a lookup finds nothing.
- */
-export function findSealedMcpOAuthCredentialId(
-	authStorage: AuthStorage | null | undefined,
-	config: MCPServerConfig,
-): string | undefined {
-	if (!authStorage) return undefined;
-	const sealed = authStorage.credentials.sealedProviders();
-	if (sealed.length === 0) return undefined;
-	return mcpOAuthCandidateCredentialIdsForConfig(config).find(id => sealed.includes(id));
+	const auth = config.auth;
+	if (config.type !== "http" && config.type !== "sse") {
+		return lookupMcpOAuthCredentialForServer(authStorage, auth, undefined);
+	}
+	if (hasMcpAuthorizationHeader(config)) {
+		return lookupMcpOAuthCredentialForServer(authStorage, auth, config.url, { allowUrlKeyedFallback: false });
+	}
+	return lookupMcpOAuthCredentialForServer(authStorage, auth, config.url);
 }
 
 export function selectMcpOAuthRefreshMaterial(
