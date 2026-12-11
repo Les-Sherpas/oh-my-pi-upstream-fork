@@ -1,4 +1,4 @@
-/** MCP OAuth refresh failure handling (#1908): definitive failures drop the credential instead of re-sending a dead Bearer. */
+/** MCP OAuth credential resolution (#1908): a login that cannot authorize a request surfaces as needs-login, never as a request without (or with a dead) Bearer. */
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs/promises";
@@ -6,6 +6,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
 import type { OAuthCredentials } from "@oh-my-pi/pi-ai/oauth/types";
+import { classifyMcpTestFailure } from "@oh-my-pi/pi-coding-agent/mcp/connection-test";
+import { MCPOAuthLoginRequiredError } from "@oh-my-pi/pi-coding-agent/mcp/errors";
 import { MCPManager } from "@oh-my-pi/pi-coding-agent/mcp/manager";
 import * as oauthFlow from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
 import type { MCPServerConfig } from "@oh-my-pi/pi-coding-agent/mcp/types";
@@ -44,8 +46,11 @@ describe("MCPManager OAuth refresh failure", () => {
 		await auth.credentials.reload();
 		const spy = vi.spyOn(oauthFlow, "refreshMCPOAuthToken").mockImplementation(refresh);
 		try {
-			const prepared = await (await managerWithExpired(auth)).prepareConfig(serverConfig());
-			return { header: authorization(prepared), stored: auth.credentials.get(ID), spy };
+			const prepared = (await managerWithExpired(auth)).prepareConfig(serverConfig()).then(
+				config => ({ header: authorization(config), error: undefined }),
+				(error: unknown) => ({ header: undefined, error }),
+			);
+			return { ...(await prepared), stored: auth.credentials.get(ID), spy };
 		} finally {
 			auth.close();
 		}
@@ -54,14 +59,16 @@ describe("MCPManager OAuth refresh failure", () => {
 	it.each([
 		'MCP OAuth refresh failed: 400 {"error":"invalid_grant","error_description":"Refresh token has been revoked"}',
 		"MCP OAuth refresh failed: 401 Unauthorized",
-	])("clears the credential and skips Bearer injection on %s", async message => {
-		const { header, stored, spy } = await prepareWith(() => Promise.reject(new Error(message)));
+	])("clears the credential and reports needs-login on %s", async message => {
+		const { error, stored, spy } = await prepareWith(() => Promise.reject(new Error(message)));
 		expect(spy).toHaveBeenCalledWith("https://example.com/oauth/token", STALE.refresh, undefined, undefined, URL_, {
 			authorizationUrl: undefined,
 			stripSameOriginResource: true,
 			signal: expect.any(AbortSignal),
 		});
-		expect(header).toBeUndefined();
+		expect(error).toBeInstanceOf(MCPOAuthLoginRequiredError);
+		expect((error as MCPOAuthLoginRequiredError).reason).toBe("refresh_rejected");
+		expect(classifyMcpTestFailure("logfire", serverConfig(), error).state).toBe("needs_login");
 		expect(stored).toBeUndefined();
 	});
 
@@ -77,6 +84,53 @@ describe("MCPManager OAuth refresh failure", () => {
 		const { header, stored } = await prepareWith(async () => ({ ...FRESH, expires: Date.now() + 3_600_000 }));
 		expect(header).toBe(`Bearer ${FRESH.access}`);
 		expect(stored).toMatchObject(FRESH);
+	});
+
+	it("reports needs-login instead of sending an expired token it cannot refresh", async () => {
+		// A grant issued without `offline_access` carries no refresh token.
+		const auth = new AuthStorage(new SqliteAuthCredentialStore(new Database(":memory:")));
+		await auth.credentials.reload();
+		const spy = vi.spyOn(oauthFlow, "refreshMCPOAuthToken");
+		try {
+			const expires = Date.now() - 60_000;
+			await auth.credentials.set(ID, { type: "oauth", access: "access-0", refresh: "", expires });
+			const manager = new MCPManager(process.cwd());
+			manager.setAuthStorage(auth);
+			const error = await manager.prepareConfig(serverConfig()).then(
+				() => undefined,
+				(rejection: unknown) => rejection,
+			);
+			expect(error).toBeInstanceOf(MCPOAuthLoginRequiredError);
+			expect((error as MCPOAuthLoginRequiredError).reason).toBe("expired_without_refresh");
+			expect((error as Error).message).toContain(new Date(expires).toISOString());
+			expect(classifyMcpTestFailure("logfire", serverConfig(), error).state).toBe("needs_login");
+			expect(spy).not.toHaveBeenCalled();
+			expect(auth.credentials.get(ID)?.type).toBe("oauth");
+		} finally {
+			auth.close();
+		}
+	});
+});
+
+describe("MCPManager credential pool freshness", () => {
+	it("sends a login another process stored after this one read its credentials", async () => {
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-mcp-oauth-external-login-"));
+		const dbPath = path.join(tempDir, "agent.db");
+		const session = new AuthStorage(await SqliteAuthCredentialStore.open(dbPath));
+		const loginProcess = new AuthStorage(await SqliteAuthCredentialStore.open(dbPath));
+		try {
+			await session.credentials.reload();
+			const manager = new MCPManager(process.cwd());
+			manager.setAuthStorage(session);
+			await loginProcess.credentials.reload();
+			await loginProcess.credentials.set(ID, { ...FRESH, expires: Date.now() + 3_600_000 });
+
+			expect(authorization(await manager.prepareConfig(serverConfig()))).toBe(`Bearer ${FRESH.access}`);
+		} finally {
+			session.close();
+			loginProcess.close();
+			await removeWithRetries(tempDir);
+		}
 	});
 });
 

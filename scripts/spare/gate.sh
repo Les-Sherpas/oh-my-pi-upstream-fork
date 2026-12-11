@@ -28,6 +28,7 @@ gate_ts() {
     packages/ai/test/credential-key-file.test.ts \
     packages/coding-agent/test/secrets-store.test.ts \
     packages/coding-agent/test/mcp-manager-oauth-refresh.test.ts \
+    packages/coding-agent/test/oauth-discovery.test.ts \
     scripts/spare/spare.test.ts
 }
 

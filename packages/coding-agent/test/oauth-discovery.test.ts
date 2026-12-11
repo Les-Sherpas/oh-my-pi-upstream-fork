@@ -312,6 +312,28 @@ describe("resource_metadata chain", () => {
 		});
 	});
 
+	it("requests the challenge scope over the resource's scopes_supported, keeping offline_access", async () => {
+		const metadataUrl = `https://medicap.example${PR}/api/mcp`;
+		const { fetch } = routes({
+			[metadataUrl]: {
+				resource: "https://medicap.example/api/mcp",
+				authorization_servers: ["https://medicap.example"],
+				scopes_supported: ["medicap:read", "medicap:write"],
+			},
+			[`https://medicap.example${AS}`]: asMeta("https://medicap.example", {
+				issuer: "https://medicap.example",
+				scopes_supported: ["medicap:read", "medicap:write", "offline_access"],
+			}),
+		});
+		for (const protectedScopes of ["medicap:read medicap:write offline_access", undefined]) {
+			const oauth = await discoverOAuthEndpoints("https://medicap.example/api/mcp", undefined, metadataUrl, {
+				fetch,
+				protectedScopes,
+			});
+			expect(oauth?.scopes).toBe(protectedScopes ?? "medicap:read medicap:write");
+		}
+	});
+
 	it("follows resource_metadata URL to discover authorization servers", async () => {
 		const service = "https://gateway.example.com/my-service";
 		const { fetch, calls } = routes({

@@ -12,6 +12,9 @@
 ### Fixed
 
 - RPC hosts can test MCP servers with `mcp_test` (each server `open` with its tool count, `needs_login`, or `failed`, with a reason code) and start an MCP login with `mcp_reauth` (the authorization URL, then one `mcp_reauth_result` frame), instead of reading `/mcp test` and `/mcp reauth` text.
+- MCP OAuth logins now request the scope the server's `WWW-Authenticate` challenge names (such as `offline_access`) instead of the protected-resource metadata's `scopes_supported`, so servers that grant refresh tokens only for `offline_access` stay logged in past their first access token.
+- An MCP OAuth login that expired with no refresh token, or whose refresh was refused, now reports the server as needing a new login with the reason, instead of connecting without an `Authorization` header or with the expired token.
+- A running session now uses an MCP login made in another omp process (Settings, `/mcp reauth`, `o2ctl mcp`) on its next connect, instead of connecting without an `Authorization` header until it restarts.
 
 ## [19.4.9] - 2026-12-08
 
