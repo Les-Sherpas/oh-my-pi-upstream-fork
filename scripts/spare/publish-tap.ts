@@ -69,7 +69,8 @@ if (dryRun) {
 	console.log(formula);
 	process.exit(0);
 }
-if (!github || !release) throw new Error(`${TAP_REPO} has no release ${releaseTag}: linux-deb.yaml creates it`);
+if (!github || !release)
+	throw new Error(`${TAP_REPO} has no release ${releaseTag}: fork-release.yml's linux job creates it`);
 
 for (const target of darwinTargets) {
 	const asset = `omp-${target}`;
