@@ -35,6 +35,8 @@ gate_ts() {
     packages/coding-agent/test/oauth-discovery.test.ts \
     packages/coding-agent/test/oauth-flow.test.ts \
     packages/ai/test/credential-external-reload.test.ts \
+    packages/coding-agent/test/daemon/build.test.ts \
+    packages/coding-agent/test/daemon/ps-daemon.test.ts \
     scripts/spare/spare.test.ts
 }
 
