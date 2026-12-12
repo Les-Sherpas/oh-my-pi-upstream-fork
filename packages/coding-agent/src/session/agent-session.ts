@@ -3179,6 +3179,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			builtInToolNames: config.builtInToolNames,
 			hasNativeTool: config.hasNativeTool,
 			mcpManagerToolNames: config.mcpManagerToolNames,
+			sdkCustomToolNames: config.sdkCustomToolNames,
 			presentationPinnedToolNames: config.presentationPinnedToolNames,
 			ensureGoalRegistered: config.ensureGoalRegistered,
 			reconcileSettingsGatedTools: config.reconcileSettingsGatedTools,
